@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Watch Party</title>
+</head>
+<body style="background:black;color:white;text-align:center">
+
+<h1>🔥 Watch Party</h1>
+
+<input id="room" placeholder="Room ID">
+<button onclick="join()">Gir</button>
+
+<br><br>
+
+<input id="videoUrl" placeholder="YouTube link">
+<button onclick="loadVideo()">Yükle</button>
+
+<br><br>
+
+<div id="player"></div>
+
+<br>
+<button onclick="play()">Play</button>
+<button onclick="pause()">Pause</button>
+
+<br><br>
+<button onclick="startVoice()">🎤 Ses Aç</button>
+
+<script src="/socket.io/socket.io.js"></script>
+<script src="https://www.youtube.com/iframe_api"></script>
+
+<script>
+let socket = io();
+let player;
+let roomId;
+let localStream;
+
+function join(){
+  roomId = document.getElementById("room").value;
+  socket.emit("join-room", roomId);
+}
+
+function loadVideo(){
+  let url = document.getElementById("videoUrl").value;
+  let id = url.split("v=")[1];
+  player.loadVideoById(id);
+}
+
+function onYouTubeIframeAPIReady(){
+  player = new YT.Player('player', {
+    height: '360',
+    width: '640',
+    events: {
+      'onStateChange': onStateChange
+    }
+  });
+}
+
+function onStateChange(event){
+  socket.emit("video-action", {
+    state: event.data,
+    time: player.getCurrentTime()
+  });
+}
+
+function play(){
+  player.playVideo();
+}
+
+function pause(){
+  player.pauseVideo();
+}
+
+socket.on("video-action", (data)=>{
+  if(data.state == 1) player.playVideo();
+  if(data.state == 2) player.pauseVideo();
+  player.seekTo(data.time, true);
+});
+
+
+// 🎤 SES (WebRTC basit)
+async function startVoice(){
+  localStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+  const audio = document.createElement("audio");
+  audio.srcObject = localStream;
+  audio.play();
+}
+</script>
+
+</body>
+</html>
