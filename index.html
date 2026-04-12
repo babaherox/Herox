@@ -2,15 +2,31 @@
 <html>
 <head>
   <title>Watch Party</title>
+  <style>
+    body {
+      background: #0d0d0d;
+      color: white;
+      text-align: center;
+      font-family: Arial;
+    }
+    input, button {
+      padding: 10px;
+      margin: 5px;
+    }
+  </style>
 </head>
-<body style="background:black;color:white;text-align:center">
+<body>
 
 <h1>🔥 Watch Party</h1>
 
-<input id="room" placeholder="Room ID">
-<button onclick="join()">Gir</button>
+<div id="menu">
+  <button onclick="createRoom()">Oda Oluştur</button>
+  <br>
+  <input id="roomInput" placeholder="Room ID gir">
+  <button onclick="joinRoom()">Odaya Katıl</button>
+</div>
 
-<br><br>
+<h3 id="roomInfo"></h3>
 
 <input id="videoUrl" placeholder="YouTube link">
 <button onclick="loadVideo()">Yükle</button>
@@ -20,11 +36,8 @@
 <div id="player"></div>
 
 <br>
-<button onclick="play()">Play</button>
-<button onclick="pause()">Pause</button>
-
-<br><br>
-<button onclick="startVoice()">🎤 Ses Aç</button>
+<button onclick="play()">▶ Play</button>
+<button onclick="pause()">⏸ Pause</button>
 
 <script src="/socket.io/socket.io.js"></script>
 <script src="https://www.youtube.com/iframe_api"></script>
@@ -32,20 +45,40 @@
 <script>
 let socket = io();
 let player;
-let roomId;
-let localStream;
+let roomId = null;
 
-function join(){
-  roomId = document.getElementById("room").value;
+// 🔥 RANDOM ROOM ID
+function generateRoom(){
+  return Math.random().toString(36).substring(2,8);
+}
+
+// 🆕 ODA OLUŞTUR
+function createRoom(){
+  roomId = generateRoom();
+  window.location.href = "?room=" + roomId;
+}
+
+// 🚪 ODAYA GİR
+function joinRoom(){
+  const input = document.getElementById("roomInput").value;
+  if(input){
+    window.location.href = "?room=" + input;
+  }
+}
+
+// 🌍 URL'DEN ROOM AL
+const params = new URLSearchParams(window.location.search);
+const urlRoom = params.get("room");
+
+if(urlRoom){
+  roomId = urlRoom;
   socket.emit("join-room", roomId);
+
+  document.getElementById("roomInfo").innerHTML =
+    "Oda: " + roomId + "<br>Link: " + window.location.href;
 }
 
-function loadVideo(){
-  let url = document.getElementById("videoUrl").value;
-  let id = url.split("v=")[1];
-  player.loadVideoById(id);
-}
-
+// 🎬 YOUTUBE PLAYER
 function onYouTubeIframeAPIReady(){
   player = new YT.Player('player', {
     height: '360',
@@ -56,35 +89,54 @@ function onYouTubeIframeAPIReady(){
   });
 }
 
-function onStateChange(event){
+// 📥 VIDEO YÜKLE
+function loadVideo(){
+  let url = document.getElementById("videoUrl").value;
+  let id = url.split("v=")[1];
+  if(id.includes("&")) id = id.split("&")[0];
+
+  player.loadVideoById(id);
+
   socket.emit("video-action", {
+    type: "load",
+    videoId: id
+  });
+}
+
+// ▶️ PLAY
+function play(){
+  player.playVideo();
+}
+
+// ⏸ PAUSE
+function pause(){
+  player.pauseVideo();
+}
+
+// 🔄 SYNC
+function onStateChange(event){
+  if(!roomId) return;
+
+  socket.emit("video-action", {
+    type: "state",
     state: event.data,
     time: player.getCurrentTime()
   });
 }
 
-function play(){
-  player.playVideo();
-}
-
-function pause(){
-  player.pauseVideo();
-}
-
+// 📡 BAŞKASINDAN GELEN
 socket.on("video-action", (data)=>{
-  if(data.state == 1) player.playVideo();
-  if(data.state == 2) player.pauseVideo();
-  player.seekTo(data.time, true);
+  if(data.type === "load"){
+    player.loadVideoById(data.videoId);
+  }
+
+  if(data.type === "state"){
+    if(data.state == 1) player.playVideo();
+    if(data.state == 2) player.pauseVideo();
+
+    player.seekTo(data.time, true);
+  }
 });
-
-
-// 🎤 SES (WebRTC basit)
-async function startVoice(){
-  localStream = await navigator.mediaDevices.getUserMedia({ audio: true });
-  const audio = document.createElement("audio");
-  audio.srcObject = localStream;
-  audio.play();
-}
 </script>
 
 </body>
